@@ -84,7 +84,7 @@ function PlanTab() {
         <button className="primary" disabled={busy}>{busy ? 'Optimizing…' : 'Get plan'}</button>
       </form>
       <p className="muted" aria-live="polite">
-        {busy && 'Solving several optimizations. This takes about a minute.'}
+        {busy && 'Solving 5 optimizations in parallel. This takes about 30 seconds.'}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       {rec && opt && (

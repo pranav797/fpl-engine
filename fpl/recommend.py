@@ -7,6 +7,7 @@ Run: uv run python -m fpl.recommend <team_id> [--risk 0.5] [--horizon 5]
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
@@ -35,11 +36,13 @@ def recommend(entry: int, horizon: int = 5, risk: float = 0.0) -> dict:
     t = team(entry)
     kw = {"squad": t["squad"], "bank": t["bank"], "ft": t["ft"], "sell_price": t["sell_price"],
           "score": "score"}
-    hold = optimize(pred[pred["element"].isin(t["squad"])], **kw, horizon=1)[0]
-
+    with ThreadPoolExecutor() as pool:  # HiGHS releases the GIL: solves run in parallel
+        hold = pool.submit(optimize, pred[pred["element"].isin(t["squad"])], **kw, horizon=1)
+        runs = list(pool.map(lambda cap: optimize(pred, **kw, horizon=horizon, max_moves=cap),
+                             (0, 1, 2, None)))
+    hold = hold.result()[0]
     plans = []
-    for cap in (0, 1, 2, None):
-        p = optimize(pred, **kw, horizon=horizon, max_moves=cap)
+    for p in runs:
         if all(p[0]["in"] != q[0]["in"] for q in plans):
             plans.append(p)
 
