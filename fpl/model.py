@@ -6,10 +6,12 @@ decomposed: one LightGBM per scoring event (play, 60', goals, assists, clean she
             tracks rule changes.
 q10/q90:    quantile models on total_points, for risk (sigma) and upside.
 
-Run: uv run python -m fpl.model   (evaluate -> report, retrain on all data, predict next GWs)
+Run: uv run python -m fpl.model             (evaluate -> report, retrain on all data, predict)
+     uv run python -m fpl.model --predict   (predict only, with the saved models)
 """
 
 import json
+import sys
 
 import lightgbm as lgb
 import numpy as np
@@ -86,6 +88,16 @@ def fit(train: pd.DataFrame, valid: pd.DataFrame | None = None, rounds: dict | N
     return models
 
 
+def save(models: dict, path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    for k, m in models.items():
+        m.save_model(path / f"{k}.txt")
+
+
+def load(path) -> dict:
+    return {f.stem: lgb.Booster(model_file=f) for f in path.glob("*.txt")}
+
+
 def predict(models: dict, X: pd.DataFrame) -> pd.DataFrame:
     p = pd.DataFrame({k: m.predict(X[FEATURES]) for k, m in models.items()}, index=X.index)
     p["decomposed"] = points(p, X["position"])
@@ -104,6 +116,7 @@ def evaluate(hist: pd.DataFrame) -> dict:
     train, valid = ts[ts["season"] < VALID], ts[ts["season"] == VALID]
     test = ts[ts["season"] == TEST].copy()
     models = fit(train, valid)
+    save(models, MODELS / "eval")  # never saw TEST or later: the backtester uses these
     test = test.join(predict(models, test), rsuffix="_pred").assign(
         y=test["total_points"], last5=test["total_points_5"].fillna(0))
     rows = []
@@ -159,13 +172,14 @@ def predict_next(hist: pd.DataFrame, models: dict, best: str) -> pd.DataFrame:
 
 if __name__ == "__main__":
     hist = pd.read_parquet(OUT / "player_gw.parquet")
-    meta = evaluate(hist)
-    print((DATA.parent / "reports" / "model.md").read_text())
-    models = fit(training_set(hist), rounds=meta["rounds"])
-    MODELS.mkdir(exist_ok=True)
-    for k, m in models.items():
-        m.save_model(MODELS / f"{k}.txt")
-    (MODELS / "meta.json").write_text(json.dumps(meta))
+    if "--predict" in sys.argv:  # weekly refresh: saved models, fresh data, ~2 min
+        models, meta = load(MODELS), json.loads((MODELS / "meta.json").read_text())
+    else:
+        meta = evaluate(hist)
+        print((DATA.parent / "reports" / "model.md").read_text())
+        models = fit(training_set(hist), rounds=meta["rounds"])
+        save(models, MODELS)
+        (MODELS / "meta.json").write_text(json.dumps(meta))
     pred = predict_next(hist, models, meta["best"])
     pred.to_parquet(OUT / "predictions.parquet", index=False)
     print(pred.groupby("element")[["web_name", "now_cost"]].first().join(

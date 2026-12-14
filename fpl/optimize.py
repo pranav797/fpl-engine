@@ -47,6 +47,7 @@ def optimize(pred: pd.DataFrame, squad=(), bank: int = 1000, ft: int = 1,
 
     S = pywraplp.Solver.CreateSolver("HIGHS")
     S.SetTimeLimit(time_limit * 1000)
+    S.SuppressOutput()
     s, x, c, buy, sell = ({(p, t): S.BoolVar(f"{n}{p}_{t}") for p in P for t in T}
                           for n in ("s", "x", "c", "buy", "sell"))
     money = [S.NumVar(0, S.infinity(), f"bank{t}") for t in T]
