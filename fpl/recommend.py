@@ -85,7 +85,8 @@ def recommend(entry: int, horizon: int = 5, risk: float = 0.0) -> dict:
         })
     ranked.sort(key=lambda o: -o["xp_horizon"])
     return {"entry": entry, "gw": int(gws[0]), "bank": t["bank"], "ft": t["ft"],
-            "hold_xp": round(hold["xp"], 2), "names": agg["name"].to_dict(), "options": ranked}
+            "hold_xp": round(hold["xp"], 2), "names": agg["name"].to_dict(),
+            "positions": agg["pos"].to_dict(), "options": ranked}
 
 
 def text(rec: dict) -> str:
