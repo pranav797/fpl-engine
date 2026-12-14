@@ -19,12 +19,17 @@ XI_MAX = {"GKP": 1, "DEF": 5, "MID": 5, "FWD": 3}
 def optimize(pred: pd.DataFrame, squad=(), bank: int = 1000, ft: int = 1,
              sell_price: dict | None = None, horizon: int = 5, decay: float = 0.9,
              bench_weight: float = 0.1, hit_cost: int = 4, max_ft: int = 5,
-             time_limit: int = 60) -> list[dict]:
+             time_limit: int = 60, score: str = "xp", max_moves: int | None = None) -> list[dict]:
     """pred: rows of (element, gw, xp, web_name, position, team, now_cost); prices in £0.1m.
+    score: column to maximize (e.g. risk-adjusted xp); max_moves: cap on first-GW transfers.
     Returns one plan per GW: transfers, XI, bench, captain, expected points, hits."""
     gws = sorted(pred["gw"].unique())[:horizon]
-    xp = pred.pivot_table(index="element", columns="gw", values="xp", aggfunc="sum")
-    xp = xp.reindex(columns=gws).fillna(0)
+
+    def table(col):
+        t = pred.pivot_table(index="element", columns="gw", values=col, aggfunc="sum")
+        return t.reindex(columns=gws).fillna(0)
+
+    xp, sc = table("xp"), table(score)
     info = pred.groupby("element")[["web_name", "position", "team", "now_cost"]].first()
     owned = set(squad)
     if missing := owned - set(info.index):
@@ -32,7 +37,7 @@ def optimize(pred: pd.DataFrame, squad=(), bank: int = 1000, ft: int = 1,
 
     # ponytail: candidate pool = owned + top 40 per position by xp + top 10 by xp/£ (keeps the
     # MILP to seconds); widen if a backtest shows the pool cutting off good picks.
-    total = xp.sum(axis=1)
+    total = sc.sum(axis=1)
     by_pos = info.assign(total=total, value=total / info["now_cost"]).groupby("position")
     pool = owned | {p for _, g in by_pos for p in [*g.nlargest(40, "total").index,
                                                    *g.nlargest(10, "value").index]}
@@ -77,7 +82,9 @@ def optimize(pred: pd.DataFrame, squad=(), bank: int = 1000, ft: int = 1,
             S.Add(fts[t + 1] <= fts[t] - moves + hits[t] + 1)
             S.Add(fts[t + 1] <= max_ft)
 
-    S.Maximize(S.Sum([decay**t * xp.at[p, gws[t]] * (x[p, t] + c[p, t]
+    if max_moves is not None:
+        S.Add(tot(buy, 0) <= max_moves)
+    S.Maximize(S.Sum([decay**t * sc.at[p, gws[t]] * (x[p, t] + c[p, t]
                                                       + bench_weight * (s[p, t] - x[p, t]))
                       for p in P for t in T]) - hit_cost * S.Sum(hits))
     if S.Solve() not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):

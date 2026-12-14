@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from fpl.ingest import OUT, tidy
+from fpl.ingest import OUT, free_transfers, sell_value, tidy
 
 
 def test_tidy_derives_team_from_fixture():
@@ -22,3 +22,11 @@ def test_built_data():
     assert not df.duplicated(["season", "element", "fixture"]).any()
     assert df[["team", "position", "player", "total_points", "minutes"]].notna().all().all()
     assert df.groupby("season")["gw"].max().le(38).all()
+
+
+def test_transfer_rules():
+    assert (sell_value(50, 53), sell_value(50, 54), sell_value(50, 48)) == (51, 52, 48)
+    weeks = [{"event": e, "event_transfers": n} for e, n in enumerate([0, 0, 3, 0, 0, 0, 0, 9], 1)]
+    assert free_transfers(weeks[:3], set()) == 1  # 2 banked, 3 used -> 0 left, +1
+    assert free_transfers(weeks[:7], set()) == 5  # capped
+    assert free_transfers(weeks, {8}) == 5  # wildcard week spends nothing

@@ -127,6 +127,48 @@ def build() -> pd.DataFrame:
     return df
 
 
+def sell_value(bought: int, now: int) -> int:
+    """FPL keeps half of any price rise (rounded down); falls are taken in full."""
+    return bought + (now - bought) // 2 if now > bought else now
+
+
+def free_transfers(history: list[dict], chips: set[int]) -> int:
+    """Free transfers for the next GW. 1 after the first GW, +1 a week, capped at 5;
+    wildcard/free-hit weeks don't spend them."""
+    ft = 1
+    for gw in history[1:]:
+        ft = min(5, ft + 1 if gw["event"] in chips else max(ft - gw["event_transfers"], 0) + 1)
+    return ft
+
+
+def team(entry: int) -> dict:
+    """A public entry's squad as of the last deadline: squad, bank, free transfers, sell prices.
+    Transfers made since the last deadline are invisible to the public API."""
+    def get(path: str) -> dict:
+        return json.loads(fetch(API + path, RAW / "live" / "entry" / path.replace("/", "_"), True))
+
+    history = get(f"entry/{entry}/history/")["current"]
+    picks = get(f"entry/{entry}/event/{history[-1]['event']}/picks/")
+    chips = {c["event"] for c in get(f"entry/{entry}/history/")["chips"]
+             if c["name"] in ("wildcard", "freehit")}
+    ft = free_transfers(history, chips)
+
+    squad = [p["element"] for p in picks["picks"]]
+    now = pd.read_parquet(OUT / "players.parquet").set_index("element")["now_cost"]
+    gw_prices = pd.read_parquet(OUT / "player_gw.parquet", columns=["season", "element", "gw", "value"])
+    gw_prices = gw_prices[gw_prices["season"] == gw_prices["season"].max()]
+    first = gw_prices[gw_prices["gw"] >= history[0]["event"]].sort_values("gw")
+    bought = first.drop_duplicates("element").set_index("element")["value"].to_dict()
+    for t in sorted(get(f"entry/{entry}/transfers/"), key=lambda t: t["time"]):
+        bought[t["element_in"]] = t["element_in_cost"]
+    return {
+        "squad": squad,
+        "bank": picks["entry_history"]["bank"],
+        "ft": ft,
+        "sell_price": {p: sell_value(bought.get(p, now[p]), now[p]) for p in squad},
+    }
+
+
 if __name__ == "__main__":
     df = build()
     print(df.groupby("season").agg(rows=("element", "size"), gws=("gw", "max"),
