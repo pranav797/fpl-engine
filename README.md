@@ -4,7 +4,7 @@ A decision engine for Fantasy Premier League. Every Gameweek it predicts each pl
 points for the next five GWs, then solves for the transfers, starting XI and captain that
 maximize them under all FPL rules, and explains each recommendation.
 
-**Demo (2.5 min):** [demo/fpl-intelligence-demo.mp4](demo/fpl-intelligence-demo.mp4)
+**Demo (1.5× speed, 1:42):** [demo/fpl-intelligence-demo.mp4](demo/fpl-intelligence-demo.mp4)
 
 - **Data:** every player-fixture since 2016-17 (264k rows) from the
   [vaastav dataset](https://github.com/vaastav/Fantasy-Premier-League), plus the live FPL API.
