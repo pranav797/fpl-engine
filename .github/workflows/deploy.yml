@@ -1,0 +1,53 @@
+name: deploy
+# Refresh data + predictions and redeploy to Cloud Run: after Monday games (prices, results) and
+# before the weekend deadline (injury news), on app changes, or by hand. Skipped until the
+# GCP_* repository variables exist (see DEPLOY.md).
+on:
+  schedule:
+    - cron: "0 6 * * 2,5"  # Tue + Fri 06:00 UTC
+  push:
+    branches: [main]
+    paths: [fpl/**, web/**, data/**, Dockerfile, pyproject.toml, uv.lock]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # keyless auth to Google (Workload Identity Federation)
+
+concurrency: deploy
+
+env:
+  REGION: us-central1
+  SERVICE: fpl-engine
+
+jobs:
+  deploy:
+    if: vars.GCP_PROJECT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --no-dev
+      - name: Refresh data and predictions (saved models)
+        run: uv run python -m fpl.ingest && uv run python -m fpl.model --predict
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: deployer@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push image
+        run: |
+          IMAGE=$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT }}/fpl/fpl-engine:${{ github.run_number }}
+          gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+          docker build -t $IMAGE . && docker push $IMAGE
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+      - name: Deploy with spend limits
+        # 1 instance max (in-app quotas are global), scale to zero, CPU billed only during
+        # requests, no startup CPU boost, runtime identity with no permissions.
+        run: >
+          gcloud run deploy $SERVICE --image $IMAGE --region $REGION --port 8000
+          --allow-unauthenticated
+          --service-account fpl-runtime@${{ vars.GCP_PROJECT }}.iam.gserviceaccount.com
+          --max-instances 1 --min-instances 0 --concurrency 10 --timeout 120
+          --cpu 2 --memory 1Gi --cpu-throttling --no-cpu-boost
