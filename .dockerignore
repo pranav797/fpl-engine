@@ -1,17 +1,8 @@
 .git
 .venv
+data
 reports
 tests
 web/node_modules
 web/dist
 **/__pycache__
-# data: only what the API reads
-data/*
-!data/processed
-!data/models
-data/models/eval
-!data/raw
-data/raw/*
-!data/raw/live
-data/raw/live/*
-!data/raw/live/bootstrap.json

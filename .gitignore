@@ -3,11 +3,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-data/*
-# trained models + backtest results are tracked so CI can refresh and deploy
-!data/models/
-data/models/eval/
-!data/processed/
-data/processed/*
-!data/processed/backtest.parquet
+data/
 .env
