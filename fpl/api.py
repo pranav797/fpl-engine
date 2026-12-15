@@ -1,11 +1,7 @@
 """Phase 7: HTTP API + the built dashboard (web/dist).
 
-Public-deployment guards: Cloud Run runs at most one instance, so these in-process counters are
-global. They bound the worst case of anyone hammering the public URL:
-  - every request: PER_MINUTE and PER_DAY quotas (bounds outbound data, the meter a Cloud Run
-    spend cap doesn't cover)
-  - /api/recommend (the only expensive call, ~90 vCPU-seconds): one at a time, RECOMMEND_PER_DAY
-    a day -> a month of abuse stays inside Cloud Run's free 180k vCPU-seconds.
+Guards (in-process, so per server process): PER_MINUTE / PER_DAY request quotas, and
+/api/recommend (~90 vCPU-seconds) runs one at a time, RECOMMEND_PER_DAY a day.
 
 Run: uv run uvicorn fpl.api:app --port 8000
 """

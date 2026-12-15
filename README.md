@@ -81,12 +81,6 @@ docker run -v "$PWD/data:/app/data" fpl-engine sh -c "python -m fpl.ingest && py
 Run the second command from a scheduler (cron, or a scheduled container task) after each GW
 deadline.
 
-### Cloud Run (public, spend-capped)
-
-See [DEPLOY.md](DEPLOY.md). It covers a public URL on Google Cloud Run, a twice-weekly
-refresh and deploy from GitHub Actions, and layered limits (in-app quotas, one instance, a $1
-spend cap) that keep even sustained abuse inside the free tier.
-
 ## Layout
 
 ```
